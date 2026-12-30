@@ -29,6 +29,44 @@ function send(action, more = {}) {
 
 const items = new Map(), selected = new Set(), failed = new Map(), processed = new Map();
 let phase = 'idle', newest = true, missing = [], total = 0, partial = false, timer;
+let flat = false;
+const lists = {flat:false,grouped:true};
+function showListSetting() {
+  $('manifest').setAttribute('aria-checked',String(lists[flat ? 'flat' : 'grouped']));
+  $('manifest').title = flat ? '开启后在当前目录更新一份本次汇总清单' : '开启后在每篇作品的目录内更新清单';
+}
+$('manifest').onclick = () => {
+  if (phase === 'saving') return;
+  const key = flat ? 'flat' : 'grouped';
+  lists[key] = !lists[key];
+  showListSetting();
+  try { localStorage.setItem('manifest.'+key,String(lists[key])); } catch (_) { /* Session only. */ }
+  toast(lists[key] ? (flat ? '本次保存会更新一份汇总清单。' : '每篇作品会单独生成清单。') : '只保存图片，已有清单保持不变。');
+};
+function layout(value, userAction) {
+  if (phase === 'saving' || (userAction && value === flat)) return;
+  flat = value;
+  $('flat').setAttribute('aria-pressed',String(flat));
+  $('grouped').setAttribute('aria-pressed',String(!flat));
+  showListSetting();
+  if (!userAction) return;
+  try { localStorage.setItem('saveLayout',flat ? 'flat' : 'grouped'); } catch (_) { /* Session only. */ }
+  if (processed.size) {
+    clearProgress();
+    status('保存方式已更改，已存图片仍在原处。' + (partial ? ' 主页可能未读完。' : ''),partial);
+    summary();
+  }
+  toast(flat ? '所有图片将直接存入所选文件夹。' : '每篇作品将单独建文件夹。');
+}
+try {
+  for (const key of Object.keys(lists)) {
+    const saved = localStorage.getItem('manifest.'+key);
+    if (saved !== null) lists[key] = saved === 'true';
+  }
+  layout(localStorage.getItem('saveLayout') === 'flat',false);
+} catch (_) { layout(false,false); }
+$('flat').onclick = () => layout(true,true);
+$('grouped').onclick = () => layout(false,true);
 function toast(text) {
   $('toast').textContent = text;
   $('toast').hidden = false;
@@ -38,7 +76,7 @@ function toast(text) {
 function summary() {
   const busy = phase !== 'idle', scanning = phase === 'reading', saving = phase === 'saving';
   $('scan').disabled = $('url').disabled = $('paste').disabled = busy;
-  $('choose').disabled = saving;
+  $('choose').disabled = $('manifest').disabled = $('flat').disabled = $('grouped').disabled = saving;
   $('clear').disabled = busy;
   $('save').disabled = busy || !selected.size;
   $('stop').hidden = !busy;
@@ -211,7 +249,7 @@ $('sort').onclick = () => {
   sortCards();
 };
 $('mode').onclick = () => icon($('mode').firstElementChild,$('grid').classList.toggle('rows') ? 'grid' : 'list');
-$('save').onclick = () => send('save',{ids:[...selected]});
+$('save').onclick = () => send('save',{ids:[...selected],flat,manifest:lists[flat ? 'flat' : 'grouped']});
 $('help').onclick = () => $('guide').showModal();
 $('about').onclick = () => $('credits').showModal();
 const lines = ['别的龙收集金币，我收集光。','照片有备份，回忆才敢去冒险。','就算是莫比乌斯环，也只存一圈。','你负责按快门，我负责守住这一瞬。'];

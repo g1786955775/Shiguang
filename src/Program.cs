@@ -15,7 +15,8 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("拾光 · 抖音图文归档")]
 [assembly: AssemblyProduct("Shiguang")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.2.0")]
+[assembly: AssemblyInformationalVersion("0.1.2-preview")]
 
 namespace Shiguang
 {
@@ -57,15 +58,15 @@ namespace Shiguang
         readonly HashSet<string> videos = new HashSet<string>();
         readonly HashSet<string> missing = new HashSet<string>();
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 };
-        readonly string preference = Path.Combine(Program.Data, "folder.txt");
-        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "拾光");
+        readonly string preference = Path.Combine(Program.Data, "folder-preview.txt");
+        string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "拾光-展示图");
         Reader reader;
         CancellationTokenSource saving;
         bool closeWhenDone;
 
         public MainWindow()
         {
-            Text = "拾光  ·  抖音图文归档";
+            Text = "拾光  ·  抖音图文归档  ·  v0.1.2 测试版";
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Dpi;
@@ -148,6 +149,8 @@ namespace Shiguang
             public string action { get; set; }
             public string value { get; set; }
             public List<string> ids { get; set; }
+            public bool flat { get; set; }
+            public bool? manifest { get; set; }
         }
 
         void Dispatch(string message)
@@ -186,7 +189,7 @@ namespace Shiguang
                         break;
                     case "save":
                         if (reader == null && saving == null && c.ids != null)
-                            Save(c.ids.Distinct().Where(id => id != null && albums.ContainsKey(id)).Select(id => albums[id]).ToList());
+                            Save(c.ids.Distinct().Where(id => id != null && albums.ContainsKey(id)).Select(id => albums[id]).ToList(), c.flat, c.manifest);
                         break;
                     case "clearLogin":
                         if (reader == null && saving == null) ClearLogin();
@@ -243,7 +246,7 @@ namespace Shiguang
             Send(new { kind = "items", items, videos = videos.Count, missing = missing.ToArray() });
         }
 
-        async void Save(List<Album> list)
+        async void Save(List<Album> list, bool flat, bool? manifest)
         {
             if (list.Count == 0) { Notice("请先选择图集。"); return; }
             saving = new CancellationTokenSource();
@@ -258,10 +261,11 @@ namespace Shiguang
                     else ++failed;
                     var result = new { kind = "progress", id, index, state, saved, skipped, failed };
                     BeginInvoke(new Action(() => Send(result)));
-                });
+                }, flat, manifest);
             }
             catch (OperationCanceledException) { }
             catch (PathTooLongException) { error = "路径太长，请选择较短的保存目录。"; }
+            catch (IOException) { error = "文件写入受阻，请检查磁盘空间及同名清单，也可以关闭「生成清单」重试。"; }
             catch (Exception) { error = "保存中断，请检查磁盘空间和目录写入权限。"; }
             finally {
                 bool cancelled = saving.IsCancellationRequested;

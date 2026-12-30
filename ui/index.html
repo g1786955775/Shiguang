@@ -31,7 +31,7 @@
       <img class="art" src="prints.svg" alt="">
       <div class="intro">
         <h1>抖音图文归档</h1>
-        <p>按作品分组保存图片，自动跳过视频和已存图片。</p>
+        <p>优先保存无平台水印的展示图，自动跳过视频和已存图片。</p>
         <form id="scanForm" class="line">
           <label class="field line"><i data-icon="link"></i>
             <input id="url" type="text" aria-label="抖音作者主页链接" spellcheck="false" autocomplete="off" maxlength="8192" placeholder="粘贴抖音作者主页链接或分享文字">
@@ -75,6 +75,11 @@
     <div class="dest line"><i data-icon="folder"></i><div><span>保存位置</span><div id="path" dir="ltr">图片 \ 拾光</div></div>
       <button class="quiet" id="choose">更改</button></div>
     <div class="totals line">
+      <div class="layout line" role="group" aria-label="保存方式">
+        <button id="grouped" type="button" aria-pressed="true" title="按作者和作品创建子文件夹">按作品分开</button>
+        <button id="flat" type="button" aria-pressed="false" title="所有图片直接放在所选目录，不创建子文件夹">存到同一文件夹</button>
+      </div>
+      <button type="button" id="manifest" role="switch" aria-checked="true" title="每篇作品附带一份图片清单"><span aria-hidden="true"></span>生成清单</button>
       <div class="summary"><div id="summary">已选 0 篇 · 0 张图片</div>
         <progress id="progress" value="0" max="1" hidden></progress>
       </div>
@@ -88,10 +93,11 @@
     <ol>
       <li><b>复制作者主页链接</b><p>在抖音打开作者主页，选择分享并复制链接。请使用主页链接，单条作品链接无法读取整页。</p></li>
       <li><b>在抖音网页完成读取</b><p>点击「读取主页」。如需登录或验证，请在弹出的抖音网页自行完成，再点「重新载入」。程序会向下滚动，提前结束仅保留已读到的作品。</p></li>
-      <li><b>勾选图集，保存到本地</b><p>默认选中全部可用图集，点击卡片可取消。重新保存会跳过已有的有效图片。每篇附带「拾光清单.txt」，可核对图片序号。</p></li>
+      <li><b>选择保存方式和清单</b><p>选「存到同一文件夹」时，图片按作品编号和序号命名。打开「生成清单」会写一份本次汇总。选「按作品分开」时，每篇各有一份。关闭后只存图片，已有文件不变。</p></li>
     </ol>
     <p class="note">请仅保存有权使用的内容。登录信息保留在此电脑的独立浏览器中。无账号托管，不上传图集。平台可能限制可见范围或提供压缩图片。</p>
-    <div class="line between"><span class="muted">拾光 v0.1.0 · Windows x64</span><button class="quiet" id="clear">清除抖音登录与缓存</button></div>
+    <p>优先尝试原图和网页展示图，无法获取时会尝试下载版，可能仍有平台水印。作者添加的签名会保留。若原目录已有文件，请换新目录保存。</p>
+    <div class="line between"><span class="muted">拾光 v0.1.2 测试版</span><button class="quiet" id="clear">清除抖音登录与缓存</button></div>
   </dialog>
   <dialog id="details"><button class="dismiss" aria-label="关闭"><i data-icon="close"></i></button><h2>核对缺失</h2><div id="gapList"></div></dialog>
   <dialog id="credits">
@@ -101,7 +107,7 @@
     <div class="role">莫比乌斯之龙　·　拾光守护者</div>
     <blockquote id="quote" aria-live="polite">「别的龙收集金币，我收集光。」</blockquote>
     <div class="signature">MOBIUS <em>×</em> ChatGPT</div>
-    <p class="muted">拾光 v0.1.0　·　MIT 开源</p>
+    <p class="muted">拾光 v0.1.2 测试版　·　MIT 开源</p>
   </dialog>
 </body>
 </html>

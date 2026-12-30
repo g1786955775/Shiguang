@@ -73,6 +73,75 @@ namespace Shiguang
             return states;
         }
 
+        static void ManifestModes(string root, List<Album> albums)
+        {
+            Action<bool, bool> save = (flat, list) => Archive.RunAsync(root, albums, CancellationToken.None,
+                (id, index, status) => Assert(status != "failed", "manifest mode save"),
+                new Fixture(), flat, list).GetAwaiter().GetResult();
+            save(true, true);
+            string manifest = Path.Combine(root, "拾光清单.txt");
+            string body = File.ReadAllText(manifest);
+            Assert(Directory.GetDirectories(root).Length == 0 && Directory.GetFiles(root).Length == 4 &&
+                   Directory.GetFiles(root, "*.txt").Single() == manifest, "flat single manifest");
+            Assert(new[] { "123_001.png", "123_002.jpg", "456_001.webp" }.All(name =>
+                File.Exists(Path.Combine(root, name)) && body.Contains(name)), "flat manifest includes both albums");
+
+            File.SetLastWriteTimeUtc(manifest, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            DateTime stamp = File.GetLastWriteTimeUtc(manifest);
+            save(true, false);
+            Assert(File.ReadAllText(manifest) == body && File.GetLastWriteTimeUtc(manifest) == stamp, "list disabled");
+            save(false, false);
+            Assert(Directory.GetFiles(root, "*.txt", SearchOption.AllDirectories).Single() == manifest &&
+                   Directory.GetFiles(root, "001.*", SearchOption.AllDirectories).Length == 2, "grouped without lists");
+
+            File.WriteAllText(manifest, "my notes");
+            try { save(true, true); }
+            catch (IOException) { }
+            Assert(File.ReadAllText(manifest) == "my notes", "foreign list overwritten");
+        }
+
+        static void FlatMode(string root)
+        {
+            Directory.CreateDirectory(root);
+            var albums = new List<Album> {
+                new Album { id = "123", title = "相册", images = new List<List<string>> {
+                    new List<string> { Cdn + "png" }, new List<string> { Cdn + "jpg" } } },
+                new Album { id = "456", title = "相册", images = new List<List<string>> {
+                    new List<string> { Cdn + "webp" } } }
+            };
+            Action<string> flat = expected => {
+                var fixture = new Fixture();
+                var seen = new HashSet<string>();
+                Archive.RunAsync(root, albums, CancellationToken.None, (id, index, state) => {
+                    Assert(state == expected && seen.Add(id + "_" + index), "flat progress");
+                }, fixture, true).GetAwaiter().GetResult();
+                Assert(seen.SetEquals(new[] { "123_0", "123_1", "456_0" }), "flat slots");
+                Assert(fixture.calls == (expected == "saved" ? 3 : 0), "flat requests");
+            };
+            flat("saved");
+            var names = new HashSet<string>(Directory.GetFileSystemEntries(root).Select(Path.GetFileName));
+            Assert(names.SetEquals(new[] { "123_001.png", "123_002.jpg", "456_001.webp" }), "flat files only");
+            flat("skipped");
+            Assert(Save(root, albums[0], new Fixture()).All(s => s == "saved"), "switch to folders");
+            Assert(Directory.GetFiles(root, "*.txt", SearchOption.AllDirectories).Length == 1, "folder manifest");
+            flat("skipped");
+            ManifestModes(Path.Combine(root, "manifest-options"), albums);
+
+            string local = Path.Combine(root, "123_001.png");
+            File.WriteAllText(local, "keep");
+            Archive.RunAsync(root, albums, CancellationToken.None, (id, i, state) => { },
+                             new Fixture(), true).GetAwaiter().GetResult();
+            Assert(File.ReadAllText(local) == "keep", "flat collision");
+            albums[0].id = @"..\unsafe";
+            try {
+                Archive.RunAsync(root, albums, CancellationToken.None, (id, i, state) => { },
+                                 new Fixture(), true).GetAwaiter().GetResult();
+                Assert(false, "flat unsafe post ID");
+            }
+            catch (IOException) { }
+            Assert(!File.Exists(Path.Combine(root, @"..\unsafe_001.png")), "flat traversal");
+        }
+
         public static void Run()
         {
             Assert(Archive.IsMediaUrl(Cdn + "test?q=1") && Archive.IsMediaUrl("https://p0.byteimg.com/p"), "CDN URLs");
@@ -155,6 +224,7 @@ namespace Shiguang
                     catch (OperationCanceledException) { }
                     Assert(Directory.GetFiles(root, "*.part", SearchOption.AllDirectories).Length == 0, "cancel cleanup");
                 }
+                FlatMode(Path.Combine(root, "flat"));
             }
             finally { Directory.Delete(root, true); }
         }

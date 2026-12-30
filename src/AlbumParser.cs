@@ -178,8 +178,9 @@ namespace Shiguang
         private static readonly string[] Sources = {
             "original_image", "originalImage", "origin_image", "originImage",
             "original_url_list", "originalUrlList", "origin_url_list", "originUrlList",
-            "download_image", "downloadImage", "download_url_list", "downloadUrlList",
-            "url_list", "urlList", "display_image", "displayImage", "imageURL", "imageUrl", "url"
+            // Web display variants may omit the platform overlay added to download variants.
+            "url_list", "urlList", "display_image", "displayImage", "imageURL", "imageUrl", "url",
+            "download_image", "downloadImage", "download_url_list", "downloadUrlList"
         };
 
         private static List<string> Candidates(object photo)

@@ -98,6 +98,16 @@ footer .wrap { height:88px; gap:24px }
 #path { font-size:13px; direction:rtl; text-align:left; unicode-bidi:plaintext }
 #choose { font-size:13px; padding:6px 10px }
 .totals { gap:20px; white-space:nowrap }
+.layout { gap:2px; padding:4px; border-radius:11px; background:#eef2ee; flex:none }
+.layout button { padding:7px 12px; color:#63766d; font-size:13px; border-radius:8px }
+.layout button[aria-pressed="true"] { background:white; color:var(--accent); box-shadow:0 1px 4px #18493323; font-weight:600 }
+.layout button[aria-pressed="false"]:not(:disabled):hover { color:var(--accent); background:#e1ece4 }
+#manifest { display:inline-flex; padding:8px 2px; gap:7px; color:#52665e; font-size:13px }
+#manifest span { display:block; width:32px; height:19px; background:#b0beb6; border-radius:12px; padding:3px; transition:background .15s }
+#manifest span::after { display:block; content:""; height:13px; width:13px; background:white; border-radius:50%; box-shadow:0 1px 2px #163b3230; transition:transform .15s }
+#manifest[aria-checked="true"] { color:var(--accent) }
+#manifest[aria-checked="true"] span { background:var(--green) }
+#manifest[aria-checked="true"] span::after { transform:translateX(13px) }
 .summary { font-size:13px; color:var(--sub); font-variant-numeric:tabular-nums }
 progress { display:block; width:100%; border:0; height:5px; margin-top:5px; accent-color:var(--green) }
 progress::-webkit-progress-bar { border-radius:9px; overflow:hidden; background:#e3eae3 }
@@ -117,6 +127,12 @@ dialog p,#gapList { margin-top:6px; font-size:13.5px; color:#596d63; line-height
   #hero { min-height:194px; padding:27px 3.5% } h1 { font-size:28px }
   .primary { padding:0 15px; gap:7px } .field { gap:6px; padding-left:10px }
   .dest { gap:6px } .totals { gap:12px } .brand span { display:none }
+  .layout button { padding:7px 8px; font-size:12px } footer .wrap { gap:10px }
+  .dest>i { display:none } #choose { padding:6px }
+  #manifest { font-size:12px; gap:5px; padding-inline:0 }
+}
+@media (max-width:750px) {
+  .summary { font-size:12px } .totals { gap:8px } #save { padding:0 10px; font-size:14px }
 }
 @media (max-height:690px) {
   header .wrap { height:58px } main.wrap { padding-top:16px; padding-bottom:90px }

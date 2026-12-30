@@ -20,6 +20,7 @@ namespace Shiguang
         const int Workers = 2;
         const string Manifest = "拾光清单.txt";
         const string Heading = "拾光 · 图集清单";
+        const string BatchHeading = "拾光 · 本次保存清单";
         static readonly string[] Domains = {
             "douyinpic.com", "douyincdn.com", "douyin.com", "byteimg.com", "bytecdn.cn",
             "bytedance.com", "amemv.com", "douyinstatic.com", "bytedance.net", "ibytedtos.com"
@@ -39,53 +40,80 @@ namespace Shiguang
         }
 
         public static Task RunAsync(string root, List<Album> albums, CancellationToken cancel,
-                                    Action<string, int, string> report)
+                                    Action<string, int, string> report, bool flat = false, bool? manifest = null)
         {
             return RunAsync(root, albums, cancel, report, new HttpClientHandler {
                 AllowAutoRedirect = false, UseCookies = false, UseDefaultCredentials = false
-            });
+            }, flat, manifest);
         }
 
         // The overload accepts an offline HTTP fixture so the real pipeline can run in tests.
         internal static Task RunAsync(string root, List<Album> albums, CancellationToken cancel,
-                                       Action<string, int, string> report, HttpMessageHandler handler)
+                                       Action<string, int, string> report, HttpMessageHandler handler, bool flat = false, bool? manifest = null)
         {
             return Task.Run(async delegate {
                 using (var client = new HttpClient(handler)) {
                     cancel.ThrowIfCancellationRequested();
                     client.DefaultRequestHeaders.Referrer = new Uri("https://www.douyin.com/");
                     client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Shiguang/1.0");
-                    var folders = new FolderIndex(Path.GetFullPath(root));
-                    foreach (Album album in albums) {
-                        cancel.ThrowIfCancellationRequested();
-                        string path = folders.For(album);
-                        int count = album.images.Count;
-                        string[] names = new string[count];
-                        int next = -1;
-                        Func<Task> worker = async delegate {
-                            int i;
-                            while ((i = Interlocked.Increment(ref next)) < count) {
-                                cancel.ThrowIfCancellationRequested();
-                                string stem = Path.Combine(path, (i + 1).ToString("D3", CultureInfo.InvariantCulture));
-                                string state = "failed";
-                                try {
-                                    string file = FindExisting(stem);
-                                    if (file != null) state = "skipped";
-                                    else {
-                                        file = await Download(client, album.images[i], stem, cancel);
-                                        if (file != null) state = "saved";
+                    string destination = Directory.CreateDirectory(Path.GetFullPath(root)).FullName;
+                    var folders = flat ? null : new FolderIndex(destination);
+                    bool includeList = manifest ?? !flat;
+                    StringBuilder batch = null;
+                    try {
+                        foreach (Album album in albums) {
+                            cancel.ThrowIfCancellationRequested();
+                            string id = album.id ?? "";
+                            if (!Regex.IsMatch(id, @"\A[A-Za-z0-9_-]{1,48}\z")) throw new IOException("作品编号格式无效。");
+                            string path = flat ? destination : folders.For(album);
+                            string prefix = flat ? id + "_" : "";
+                            // Leave room for the longest temporary suffix on legacy Windows paths.
+                            if (flat && path.Length + prefix.Length + 1 + Math.Max(3, album.images.Count.ToString(CultureInfo.InvariantCulture).Length) + 18 >= 260)
+                                throw new PathTooLongException("保存路径太长，请选择更短的目录。");
+                            int count = album.images.Count;
+                            string[] names = new string[count];
+                            int next = -1;
+                            Func<Task> worker = async delegate {
+                                int i;
+                                while ((i = Interlocked.Increment(ref next)) < count) {
+                                    cancel.ThrowIfCancellationRequested();
+                                    string stem = Path.Combine(path, prefix + (i + 1).ToString("D3", CultureInfo.InvariantCulture));
+                                    string state = "failed";
+                                    try {
+                                        string file = FindExisting(stem);
+                                        if (file != null) state = "skipped";
+                                        else {
+                                            file = await Download(client, album.images[i], stem, cancel);
+                                            if (file != null) state = "saved";
+                                        }
+                                        names[i] = file == null ? "缺失" : Path.GetFileName(file);
                                     }
-                                    names[i] = file == null ? "缺失" : Path.GetFileName(file);
+                                    catch (IOException) { names[i] = "缺失"; }
+                                    catch (UnauthorizedAccessException) { names[i] = "缺失"; }
+                                    lock (names) report(album.id, i, state);
                                 }
-                                catch (IOException) { names[i] = "缺失"; }
-                                catch (UnauthorizedAccessException) { names[i] = "缺失"; }
-                                lock (names) report(album.id, i, state);
+                            };
+                            try {
+                                await Task.WhenAll(Enumerable.Range(0, Math.Min(count, Workers)).Select(_ => worker()));
                             }
-                        };
-                        try {
-                            await Task.WhenAll(Enumerable.Range(0, Math.Min(count, Workers)).Select(_ => worker()));
+                            finally {
+                                if (flat && includeList) {
+                                    if (batch == null) batch = new StringBuilder().AppendLine(BatchHeading);
+                                    batch.AppendLine();
+                                    AppendEntry(batch, album, names);
+                                }
+                                else if (includeList) {
+                                    var body = new StringBuilder().AppendLine(Heading);
+                                    AppendEntry(body, album, names);
+                                    WriteManifest(path, body, Heading);
+                                }
+                            }
                         }
-                        finally { WriteManifest(path, album, names); }
+                    }
+                    finally {
+                        // Keep a single report for this run, including a partially saved album.
+                        if (batch != null)
+                            WriteManifest(destination, batch, BatchHeading);
                     }
                 }
             });
@@ -237,10 +265,8 @@ namespace Shiguang
             }
         }
 
-        static void WriteManifest(string path, Album album, string[] names)
+        static void AppendEntry(StringBuilder body, Album album, string[] names)
         {
-            var body = new StringBuilder();
-            body.AppendLine(Heading);
             body.AppendLine("作者  " + Plain(album.author));
             body.AppendLine("日期  " + Plain(album.date));
             body.AppendLine("作品  " + Plain(album.id));
@@ -248,6 +274,10 @@ namespace Shiguang
             body.AppendFormat("已保存 {0} / {1} 张\r\n\r\n", names.Count(n => n != null && n != "缺失"), names.Length);
             for (int i = 0; i < names.Length; i++)
                 body.AppendFormat("{0:D3}  {1}\r\n", i + 1, names[i] ?? "未处理");
+        }
+
+        static void WriteManifest(string path, StringBuilder body, string expectedHeading)
+        {
             string dest = Path.Combine(path, Manifest);
             string tmp = dest + "." + Guid.NewGuid().ToString("N").Substring(0, 10);
             try {
@@ -256,7 +286,7 @@ namespace Shiguang
                 else {
                     if (IsLink(dest)) throw new IOException("清单路径指向链接，已停止写入。");
                     using (var reader = File.OpenText(dest))
-                        if (reader.ReadLine() != Heading) throw new IOException("发现同名文件，请移走后重试。");
+                        if (reader.ReadLine() != expectedHeading) throw new IOException("发现同名文件，请移走后重试。");
                     File.Replace(tmp, dest, null);
                 }
             }
@@ -294,7 +324,7 @@ namespace Shiguang
 
             public FolderIndex(string path)
             {
-                root = Directory.CreateDirectory(path).FullName;
+                root = path;
             }
 
             public string For(Album album)
@@ -303,8 +333,7 @@ namespace Shiguang
                 string hash;
                 using (var sha = SHA256.Create())
                     hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(identity ?? "")), 0, 6).Replace("-", "");
-                string id = album.id ?? "";
-                if (!Regex.IsMatch(id, @"\A[A-Za-z0-9_-]{1,48}\z")) throw new IOException("作品编号格式无效。");
+                string id = album.id;
                 string owner;
                 if (!owners.TryGetValue(hash, out owner)) {
                     string suffix = " [" + hash + "]";

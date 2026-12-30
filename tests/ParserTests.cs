@@ -40,8 +40,17 @@ namespace Shiguang
             Check(album.id == "7412345678901234567", "preserve integer precision");
             Check(album.author == "Alice" && album.title == "Dusk" && album.date == "2024-01-02", "China local date");
             Check(album.images.Count == 2 && album.images[0].Count == 2, "preserve positions and dedupe mirrors");
-            Check(album.images[0][0] == "https://cdn.example/large?p=1&sig=abc%2B%3D", "prefer download and keep signature");
-            Check(album.images[0][1] == album.images[1][0], "same URL at two positions");
+            Check(album.images[0][0] == "https://cdn.example/1", "prefer web display variant");
+            Check(album.images[0][1] == "https://cdn.example/large?p=1&sig=abc%2B%3D", "retain download fallback and original query");
+            Check(album.images[0][0] == album.images[1][0], "same URL at two positions");
+            var multiple = Read(@"{'aweme_id':'444','images':[
+                {'downloadImage':{'urlList':['https://cdn.example/download']},
+                 'displayImage':{'urlList':['https://cdn.example/display']},
+                 'originalImage':{'urlList':['https://cdn.example/original']}},
+                {'download_url_list':['https://cdn.example/fallback']}] }");
+            Check(String.Join(" ", multiple.albums[0].images[0]) ==
+                "https://cdn.example/original https://cdn.example/display https://cdn.example/download", "source order");
+            Check(multiple.albums[0].images[1][0] == "https://cdn.example/fallback", "download-only post");
 
             var detail = Read(@"{
                 'data':{'awemeDetail':{
